@@ -21,6 +21,7 @@ export interface GameSettings {
   blockadeEnabled: boolean; // default false
   noMoveBehavior: NoMoveBehavior; // default 'pass'
   soundEnabled: boolean; // default true
+  adsEnabled: boolean; // default true
 }
 
 export interface TokenState {

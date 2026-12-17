@@ -19,6 +19,7 @@ export function getDefaultSettings(): GameSettings {
     blockadeEnabled: false,
     noMoveBehavior: 'pass',
     soundEnabled: true,
+    adsEnabled: true,
   };
 }
 

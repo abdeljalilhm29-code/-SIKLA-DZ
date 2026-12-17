@@ -38,37 +38,48 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
   const [adStatus, setAdStatus] = useState('جارٍ فحص الإعلان التجريبي...');
 
   useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
+    if (!Capacitor.isNativePlatform() || !settings.adsEnabled) {
+      if (Capacitor.isNativePlatform()) void AdMob.hideBanner().catch(() => undefined);
+      setAdStatus(settings.adsEnabled ? 'الإعلانات تعمل عند توفر الإنترنت.' : 'الإعلانات متوقفة من الإعدادات.');
+      return;
+    }
 
     let active = true;
+    let initialized = false;
     let eventHandles: Array<{ remove: () => Promise<void> }> = [];
 
     const startBannerAd = async () => {
+      if (!active || !navigator.onLine) {
+        if (active) setAdStatus('لا يوجد اتصال بالإنترنت؛ الإعلان متوقف مؤقتاً.');
+        return;
+      }
       try {
-        const [loadedHandle, failedHandle] = await Promise.all([
-          AdMob.addListener(BannerAdPluginEvents.Loaded, () => {
-            if (active) setAdStatus('الإعلان التجريبي ظهر بنجاح.');
-          }),
-          AdMob.addListener(BannerAdPluginEvents.FailedToLoad, (error) => {
-            console.error('AdMob banner failed to load:', error);
-            if (active) setAdStatus('تعذر تحميل الإعلان. تحقق من الإنترنت وحاول مجدداً.');
-          }),
-        ]);
-        eventHandles = [loadedHandle, failedHandle];
+        if (!initialized) {
+          const [loadedHandle, failedHandle] = await Promise.all([
+            AdMob.addListener(BannerAdPluginEvents.Loaded, () => {
+              if (active) setAdStatus('الإعلان التجريبي ظهر بنجاح.');
+            }),
+            AdMob.addListener(BannerAdPluginEvents.FailedToLoad, (error) => {
+              console.error('AdMob banner failed to load:', error);
+              if (active) setAdStatus('تعذر تحميل الإعلان. تحقق من الإنترنت وحاول مجدداً.');
+            }),
+          ]);
+          eventHandles = [loadedHandle, failedHandle];
 
-        const consentInfo = await AdMob.requestConsentInfo();
-        let finalConsent = consentInfo;
-        if (consentInfo.isConsentFormAvailable && consentInfo.status === AdmobConsentStatus.REQUIRED) {
-          finalConsent = await AdMob.showConsentForm();
+          const consentInfo = await AdMob.requestConsentInfo();
+          let finalConsent = consentInfo;
+          if (consentInfo.isConsentFormAvailable && consentInfo.status === AdmobConsentStatus.REQUIRED) {
+            finalConsent = await AdMob.showConsentForm();
+          }
+          if (!active) return;
+          if (!finalConsent.canRequestAds) {
+            setAdStatus('إعلان الاختبار متوقف حالياً بسبب إعدادات الموافقة.');
+            return;
+          }
+          await AdMob.initialize();
+          initialized = true;
         }
-        if (!active) return;
-        if (!finalConsent.canRequestAds) {
-          setAdStatus('إعلان الاختبار متوقف حالياً بسبب إعدادات الموافقة.');
-          return;
-        }
-
-        await AdMob.initialize();
-        if (!active) return;
+        if (!active || !navigator.onLine) return;
         await AdMob.showBanner({
           adId: 'ca-app-pub-3940256099942544/6300978111',
           adSize: BannerAdSize.ADAPTIVE_BANNER,
@@ -82,9 +93,20 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
       }
     };
 
+    const handleOnline = () => { void startBannerAd(); };
+    const handleOffline = () => {
+      setAdStatus('انقطع الإنترنت؛ تم إيقاف الإعلان مؤقتاً.');
+      void AdMob.hideBanner().catch((error) => console.error('AdMob hide failed:', error));
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
     void startBannerAd();
+
     return () => {
       active = false;
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
       void Promise.all(eventHandles.map((handle) => handle.remove())).catch((error) => {
         console.error('AdMob listener cleanup failed:', error);
       });
@@ -92,7 +114,7 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
         console.error('AdMob banner cleanup failed:', error);
       });
     };
-  }, []);
+  }, [settings.adsEnabled]);
 
   const savedCurrentColor = savedMatch ? getCurrentColor(savedMatch) : null;
 

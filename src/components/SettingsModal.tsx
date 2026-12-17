@@ -262,6 +262,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               }
             />
             <WoodToggle
+              checked={draft.adsEnabled}
+              onChange={() => setDraft({ ...draft, adsEnabled: !draft.adsEnabled })}
+              label="الإعلانات عند الاتصال بالإنترنت"
+              hint="يعرض إعلاناً عند توفر الإنترنت، ويتوقف مؤقتاً عند انقطاعه"
+            />
+            <WoodToggle
               checked={draft.soundEnabled}
               onChange={() => setDraft({ ...draft, soundEnabled: !draft.soundEnabled })}
               label="الأصوات"
