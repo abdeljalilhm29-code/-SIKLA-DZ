@@ -302,6 +302,17 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
         )}
       </main>
 
+      {!configuring && (
+        <section
+          aria-label="مساحة إعلانية"
+          className="w-full max-w-xs mb-3 rounded-xl border border-[#8a5a22]/45 bg-[#fff2d7]/80 px-3 py-2 text-center shadow-md"
+        >
+          <p className="text-[10px] font-extrabold tracking-wide text-[#8a5a22]">مساحة إعلانية</p>
+          <p className="text-xs font-extrabold text-[#3D1D06]">إعلان محلك أو شركتك يظهر هنا</p>
+          <p className="mt-0.5 text-[10px] font-semibold text-[#5C3412]/75">متاحة للمعلنين</p>
+        </section>
+      )}
+
       <footer className="text-[11px] font-bold text-[#4A2E16]/75">
         SIKLA · سيكلا بدون إنترنت
       </footer>
