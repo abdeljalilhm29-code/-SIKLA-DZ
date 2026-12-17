@@ -19,7 +19,15 @@ import {
   resolveTokenLanding,
   rollSecureDie,
 } from './src/engine/gameEngine';
-import { getDefaultSettings } from './src/engine/storage';
+import {
+  getDefaultSettings,
+  loadActiveMatch,
+  loadSettings,
+  loadStats,
+  recordMatchWin,
+  saveActiveMatch,
+  saveSettings,
+} from './src/engine/storage';
 
 function runTests() {
   const settings = getDefaultSettings();
@@ -167,7 +175,106 @@ function runTests() {
   });
   assert.ok(aiPick === 'red-0' || aiPick === 'red-1');
 
-  console.log('ALL SIKLA CLOCKWISE ENGINE TESTS PASSED (9/9)');
+
+  // 10. Turn transitions skip every finished player and wrap safely
+  const fourPlayerMatch = createNewMatch(settings);
+  fourPlayerMatch.currentTurnIndex = 0;
+  assert.equal(
+    fourPlayerMatch.activeOrder[getNextUnfinishedTurnIndex(fourPlayerMatch, ['red', 'blue'])],
+    'yellow',
+    'Turn advancement must skip consecutive finished players'
+  );
+  fourPlayerMatch.currentTurnIndex = 3;
+  assert.equal(
+    fourPlayerMatch.activeOrder[getNextUnfinishedTurnIndex(fourPlayerMatch, ['green'])],
+    'red',
+    'Turn advancement must wrap around and skip finished players'
+  );
+
+  const twoPlayerSettings = {
+    ...settings,
+    slots: {
+      ...settings.slots,
+      blue: { ...settings.slots.blue, control: 'none' as const },
+      yellow: { ...settings.slots.yellow, control: 'none' as const },
+    },
+  };
+  const twoPlayerMatch = createNewMatch(twoPlayerSettings);
+  twoPlayerMatch.currentTurnIndex = 1;
+  assert.equal(
+    twoPlayerMatch.activeOrder[getNextUnfinishedTurnIndex(twoPlayerMatch, ['red'])],
+    'green',
+    'In a two-player match, the remaining player must receive the next turn'
+  );
+
+  // 11. Persistence round-trip and interrupted-turn recovery
+  const memory = new Map<string, string>();
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => { memory.set(key, value); },
+      removeItem: (key: string) => { memory.delete(key); },
+    },
+  });
+
+  try {
+    const persistedSettings = {
+      ...settings,
+      aiDifficulty: 'hard' as const,
+      soundEnabled: false,
+    };
+    saveSettings(persistedSettings);
+    assert.deepEqual(loadSettings(), persistedSettings, 'Settings must survive a save/load round-trip');
+
+    const pendingHumanMatch = createNewMatch(settings);
+    pendingHumanMatch.phase = 'SELECTING_TOKEN';
+    pendingHumanMatch.diceValue = 4;
+    pendingHumanMatch.legalTokenIds = ['green-0'];
+    pendingHumanMatch.fadingTokenIds = ['red-0'];
+    saveActiveMatch(pendingHumanMatch);
+
+    const restoredHumanMatch = loadActiveMatch();
+    assert.ok(restoredHumanMatch, 'A valid active match must be restored');
+    assert.equal(restoredHumanMatch.phase, 'SELECTING_TOKEN');
+    assert.equal(restoredHumanMatch.diceValue, 4);
+    assert.deepEqual(restoredHumanMatch.legalTokenIds, ['green-0']);
+    assert.deepEqual(restoredHumanMatch.fadingTokenIds, [], 'Transient fade effects must not survive reload');
+
+    const interruptedRoll = { ...pendingHumanMatch, phase: 'ROLLING' as const, legalTokenIds: [] };
+    saveActiveMatch(interruptedRoll);
+    const recoveredRoll = loadActiveMatch();
+    assert.equal(recoveredRoll?.phase, 'AWAITING_ROLL', 'An interrupted dice animation must return to a safe roll state');
+
+    const interruptedMove = { ...pendingHumanMatch, phase: 'MOVING' as const, legalTokenIds: [] };
+    saveActiveMatch(interruptedMove);
+    const recoveredMove = loadActiveMatch();
+    assert.equal(recoveredMove?.phase, 'AWAITING_ROLL', 'An interrupted move animation must not resume halfway through');
+
+    saveActiveMatch(null);
+    assert.equal(loadActiveMatch(), null, 'Clearing a saved match must remove it');
+
+    assert.deepEqual(loadStats(), {
+      gamesPlayed: 0,
+      winsByColor: { green: 0, red: 0, blue: 0, yellow: 0 },
+      totalCaptures: 0,
+      lastWinnerName: null,
+    });
+    const updatedStats = recordMatchWin('green', 'اللاعب 1', 3);
+    assert.equal(updatedStats.gamesPlayed, 1);
+    assert.equal(updatedStats.winsByColor.green, 1);
+    assert.equal(updatedStats.totalCaptures, 3);
+    assert.equal(loadStats().lastWinnerName, 'اللاعب 1', 'Match statistics must persist');
+  } finally {
+    if (previousStorage) {
+      Object.defineProperty(globalThis, 'localStorage', previousStorage);
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+  }
+
+  console.log('ALL SIKLA ENGINE AND PERSISTENCE TESTS PASSED (11/11)');
 }
 
 runTests();
