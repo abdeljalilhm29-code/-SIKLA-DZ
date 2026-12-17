@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { AdMob, AdmobConsentStatus, BannerAdPosition, BannerAdSize } from '@capacitor-community/admob';
 import { BookOpen, Settings as SettingsIcon } from 'lucide-react';
 import { COLOR_LABELS_AR, COLOR_PALETTE, TRACK_COLOR_ORDER } from '../engine/boardMap';
 import { getCurrentColor } from '../engine/gameEngine';
@@ -33,6 +35,38 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
   const [draftSlots, setDraftSlots] = useState(() => ({ ...settings.slots }));
   const [difficulty, setDifficulty] = useState<AIDifficulty>(settings.aiDifficulty);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    let active = true;
+    const startBannerAd = async () => {
+      try {
+        let consentInfo = await AdMob.requestConsentInfo();
+        if (consentInfo.isConsentFormAvailable && consentInfo.status === AdmobConsentStatus.REQUIRED) {
+          consentInfo = await AdMob.showConsentForm();
+        }
+        if (!active || !consentInfo.canRequestAds) return;
+        await AdMob.initialize();
+        if (!active) return;
+        await AdMob.showBanner({
+          adId: 'ca-app-pub-3940256099942544/6300978111',
+          adSize: BannerAdSize.ADAPTIVE_BANNER,
+          position: BannerAdPosition.BOTTOM_CENTER,
+          margin: 0,
+        });
+      } catch (error) {
+        console.error('AdMob test banner could not be shown:', error);
+      }
+    };
+    void startBannerAd();
+    return () => {
+      active = false;
+      void AdMob.removeBanner().catch((error) => {
+        console.error('AdMob banner cleanup failed:', error);
+      });
+    };
+  }, []);
 
   const savedCurrentColor = savedMatch ? getCurrentColor(savedMatch) : null;
 
@@ -302,7 +336,7 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
         )}
       </main>
 
-      {!configuring && (
+      {!configuring && !Capacitor.isNativePlatform() && (
         <section
           aria-label="مساحة إعلانية"
           className="w-full max-w-xs mb-3 rounded-xl border border-[#8a5a22]/45 bg-[#fff2d7]/80 px-3 py-2 text-center shadow-md"
