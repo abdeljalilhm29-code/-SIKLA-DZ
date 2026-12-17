@@ -92,7 +92,7 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
   };
 
   return (
-    <div className="h-full w-full max-w-[460px] mx-auto wood-planks-table flex flex-col items-center justify-between px-5 py-6 overflow-y-auto shadow-2xl">
+    <div className={`h-full w-full max-w-[460px] mx-auto wood-planks-table flex flex-col items-center justify-between px-5 py-6 overflow-y-auto shadow-2xl ${Capacitor.isNativePlatform() ? 'pb-20' : ''}`}>
       {/* Top Circular Wood Buttons */}
       <div className="w-full flex items-center justify-between shrink-0">
         <button

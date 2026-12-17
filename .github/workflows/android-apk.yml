@@ -46,6 +46,30 @@ jobs:
       - name: Generate Android project
         run: npx cap add android
 
+      - name: Configure AdMob application ID
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text()
+          marker = '    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="@string/admob_app_id" />'
+          if "com.google.android.gms.ads.APPLICATION_ID" not in text:
+              text = text.replace("</application>", f"{marker}\n    </application>")
+          manifest.write_text(text)
+
+          values = Path("android/app/src/main/res/values")
+          values.mkdir(parents=True, exist_ok=True)
+          strings = values / "strings.xml"
+          if strings.exists():
+              content = strings.read_text()
+          else:
+              content = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
+          app_id = '<string name="admob_app_id">ca-app-pub-5802719363436294~1831974186</string>'
+          if 'name="admob_app_id"' not in content:
+              content = content.replace("</resources>", f"    {app_id}\n</resources>")
+          strings.write_text(content)
+          PY
+
       - name: Apply SIKLA launcher icon
         run: |
           sudo apt-get update
