@@ -46,6 +46,39 @@ jobs:
       - name: Generate Android project
         run: npx cap add android
 
+      - name: Apply SIKLA launcher icon
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
+          set -e
+          for spec in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            density="${spec%%:*}"
+            size="${spec##*:}"
+            dir="android/app/src/main/res/mipmap-${density}"
+            mkdir -p "$dir"
+            convert sikla_icon.png -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "$dir/ic_launcher.png"
+            convert sikla_icon.png -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "$dir/ic_launcher_round.png"
+            foreground_size=$((size * 9 / 4))
+            safe_size=$((size * 3 / 2))
+            convert sikla_icon.png -resize "${safe_size}x${safe_size}" -gravity center -background none -extent "${foreground_size}x${foreground_size}" "$dir/ic_launcher_foreground.png"
+          done
+          mkdir -p android/app/src/main/res/mipmap-anydpi-v26
+          cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+          </adaptive-icon>
+          EOF
+          cp android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+          mkdir -p android/app/src/main/res/values
+          cat > android/app/src/main/res/values/ic_launcher_background.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#171717</color>
+          </resources>
+          EOF
+
       - name: Copy web app into Android project
         run: npx cap sync android
 
