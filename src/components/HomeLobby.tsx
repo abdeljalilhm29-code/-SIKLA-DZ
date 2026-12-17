@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
+import { Network } from '@capacitor/network';
 import { AdMob, AdmobConsentStatus, BannerAdPluginEvents, BannerAdPosition, BannerAdSize } from '@capacitor-community/admob';
 import { BookOpen, Settings as SettingsIcon } from 'lucide-react';
 import { COLOR_LABELS_AR, COLOR_PALETTE, TRACK_COLOR_ORDER } from '../engine/boardMap';
@@ -49,7 +50,8 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
     let eventHandles: Array<{ remove: () => Promise<void> }> = [];
 
     const startBannerAd = async () => {
-      if (!active || !navigator.onLine) {
+      const network = await Network.getStatus();
+      if (!active || !network.connected) {
         if (active) setAdStatus('لا يوجد اتصال بالإنترنت؛ الإعلان متوقف مؤقتاً.');
         return;
       }
@@ -79,7 +81,8 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
           await AdMob.initialize();
           initialized = true;
         }
-        if (!active || !navigator.onLine) return;
+        const currentNetwork = await Network.getStatus();
+        if (!active || !currentNetwork.connected) return;
         await AdMob.showBanner({
           adId: 'ca-app-pub-3940256099942544/6300978111',
           adSize: BannerAdSize.ADAPTIVE_BANNER,
@@ -93,20 +96,25 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
       }
     };
 
-    const handleOnline = () => { void startBannerAd(); };
-    const handleOffline = () => {
-      setAdStatus('انقطع الإنترنت؛ تم إيقاف الإعلان مؤقتاً.');
-      void AdMob.hideBanner().catch((error) => console.error('AdMob hide failed:', error));
-    };
-
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-    void startBannerAd();
+    let networkHandle: { remove: () => Promise<void> } | null = null;
+    void Network.addListener('networkStatusChange', (status) => {
+      if (status.connected) {
+        void startBannerAd();
+      } else {
+        setAdStatus('انقطع الإنترنت؛ تم إيقاف الإعلان مؤقتاً.');
+        void AdMob.hideBanner().catch((error) => console.error('AdMob hide failed:', error));
+      }
+    }).then((handle) => {
+      networkHandle = handle;
+      return startBannerAd();
+    }).catch((error) => {
+      console.error('Network status listener failed:', error);
+      void startBannerAd();
+    });
 
     return () => {
       active = false;
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
+      if (networkHandle) void networkHandle.remove();
       void Promise.all(eventHandles.map((handle) => handle.remove())).catch((error) => {
         console.error('AdMob listener cleanup failed:', error);
       });
