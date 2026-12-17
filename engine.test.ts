@@ -7,7 +7,7 @@ import {
   STAR_SAFE_INDICES,
   TRACK_COLOR_ORDER,
   getOuterIndex,
-} from './boardMap';
+} from './src/engine/boardMap';
 import {
   FINISH_PROGRESS,
   chooseAIMove,
@@ -18,8 +18,8 @@ import {
   getStepProgressSequence,
   resolveTokenLanding,
   rollSecureDie,
-} from './gameEngine';
-import { getDefaultSettings } from './storage';
+} from './src/engine/gameEngine';
+import { getDefaultSettings } from './src/engine/storage';
 
 function runTests() {
   const settings = getDefaultSettings();
