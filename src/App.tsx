@@ -446,6 +446,72 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [activeMatch, settings.slots, handleRollDice]);
 
+  // Resume an AI move if the app reloads after the die has already been rolled.
+  useEffect(() => {
+    if (
+      !activeMatch ||
+      activeMatch.phase !== 'SELECTING_TOKEN' ||
+      activeMatch.diceValue === null
+    ) return;
+
+    const currentColor = getCurrentColor(activeMatch);
+    if (settings.slots[currentColor].control !== 'ai') return;
+
+    const mySession = sessionRef.current;
+    const timer = window.setTimeout(() => {
+      if (sessionRef.current !== mySession || busyRef.current) return;
+
+      const current = matchRef.current;
+      if (
+        !current ||
+        current.phase !== 'SELECTING_TOKEN' ||
+        current.diceValue === null ||
+        getCurrentColor(current) !== currentColor ||
+        settingsRef.current.slots[currentColor].control !== 'ai'
+      ) return;
+
+      const rolled = current.diceValue;
+      const legalIds = getLegalTokenIds(
+        current,
+        currentColor,
+        rolled,
+        settingsRef.current
+      );
+
+      if (legalIds.length === 0) {
+        const canReroll =
+          settingsRef.current.noMoveBehavior === 'reroll' &&
+          hasAnyLegalMoveForAnyRoll(current, currentColor, settingsRef.current);
+
+        if (canReroll) {
+          commitMatch(
+            {
+              ...current,
+              phase: 'AWAITING_ROLL',
+              legalTokenIds: [],
+              statusMessage: 'لا توجد حركة · أعد رمي النرد',
+            },
+            true
+          );
+        } else {
+          commitMatch(advanceTurnState(current, current.finishOrder), true);
+        }
+        return;
+      }
+
+      const chosenId = chooseAIMove(
+        current,
+        currentColor,
+        rolled,
+        legalIds,
+        settingsRef.current
+      );
+      void animateAndResolveMove(chosenId, rolled, mySession);
+    }, 460);
+
+    return () => window.clearTimeout(timer);
+  }, [activeMatch, settings.slots, advanceTurnState, animateAndResolveMove, commitMatch]);
+
   const handleStartConfiguredMatch = useCallback(
     (nextSettings: GameSettings) => {
       soundEngine.playClick();
