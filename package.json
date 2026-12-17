@@ -10,7 +10,8 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test": "tsx engine.test.ts",
-    "android:sync": "npm run build && cap sync android"
+    "android:sync": "npm run build && cap sync android",
+    "android:prepare": "npm run build && cap add android && cap sync android"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
