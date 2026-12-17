@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { AdMob, AdmobConsentStatus, BannerAdPosition, BannerAdSize } from '@capacitor-community/admob';
+import { AdMob, AdmobConsentStatus, BannerAdPluginEvents, BannerAdPosition, BannerAdSize } from '@capacitor-community/admob';
 import { BookOpen, Settings as SettingsIcon } from 'lucide-react';
 import { COLOR_LABELS_AR, COLOR_PALETTE, TRACK_COLOR_ORDER } from '../engine/boardMap';
 import { getCurrentColor } from '../engine/gameEngine';
@@ -35,33 +35,59 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
   const [draftSlots, setDraftSlots] = useState(() => ({ ...settings.slots }));
   const [difficulty, setDifficulty] = useState<AIDifficulty>(settings.aiDifficulty);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [adStatus, setAdStatus] = useState('جارٍ فحص الإعلان التجريبي...');
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
 
     let active = true;
+    let eventHandles: Array<{ remove: () => Promise<void> }> = [];
+
     const startBannerAd = async () => {
       try {
-        let consentInfo = await AdMob.requestConsentInfo();
+        const [loadedHandle, failedHandle] = await Promise.all([
+          AdMob.addListener(BannerAdPluginEvents.Loaded, () => {
+            if (active) setAdStatus('الإعلان التجريبي ظهر بنجاح.');
+          }),
+          AdMob.addListener(BannerAdPluginEvents.FailedToLoad, (error) => {
+            console.error('AdMob banner failed to load:', error);
+            if (active) setAdStatus('تعذر تحميل الإعلان. تحقق من الإنترنت وحاول مجدداً.');
+          }),
+        ]);
+        eventHandles = [loadedHandle, failedHandle];
+
+        const consentInfo = await AdMob.requestConsentInfo();
+        let finalConsent = consentInfo;
         if (consentInfo.isConsentFormAvailable && consentInfo.status === AdmobConsentStatus.REQUIRED) {
-          consentInfo = await AdMob.showConsentForm();
+          finalConsent = await AdMob.showConsentForm();
         }
-        if (!active || !consentInfo.canRequestAds) return;
+        if (!active) return;
+        if (!finalConsent.canRequestAds) {
+          setAdStatus('إعلان الاختبار متوقف حالياً بسبب إعدادات الموافقة.');
+          return;
+        }
+
         await AdMob.initialize();
         if (!active) return;
         await AdMob.showBanner({
           adId: 'ca-app-pub-3940256099942544/6300978111',
           adSize: BannerAdSize.ADAPTIVE_BANNER,
           position: BannerAdPosition.BOTTOM_CENTER,
-          margin: 0,
+          margin: 48,
         });
+        if (active) setAdStatus('تم طلب الإعلان التجريبي؛ ننتظر نتيجة التحميل...');
       } catch (error) {
         console.error('AdMob test banner could not be shown:', error);
+        if (active) setAdStatus('حدث خطأ أثناء تشغيل الإعلان التجريبي.');
       }
     };
+
     void startBannerAd();
     return () => {
       active = false;
+      void Promise.all(eventHandles.map((handle) => handle.remove())).catch((error) => {
+        console.error('AdMob listener cleanup failed:', error);
+      });
       void AdMob.removeBanner().catch((error) => {
         console.error('AdMob banner cleanup failed:', error);
       });
@@ -345,6 +371,10 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
           <p className="text-xs font-extrabold text-[#3D1D06]">إعلان محلك أو شركتك يظهر هنا</p>
           <p className="mt-0.5 text-[10px] font-semibold text-[#5C3412]/75">متاحة للمعلنين</p>
         </section>
+      )}
+
+      {Capacitor.isNativePlatform() && (
+        <p className="text-[10px] font-semibold text-[#4A2E16]/75 text-center px-2">{adStatus}</p>
       )}
 
       <footer className="text-[11px] font-bold text-[#4A2E16]/75">
