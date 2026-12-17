@@ -86,7 +86,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <h2 className="text-lg font-bold text-[#e7c073]">الإعدادات</h2>
             {isMatchActive && (
               <p className="text-[11px] text-[#fdf5e6]/65 mt-0.5">
-                إعدادات القواعد والصوت تسري فوراً على المباراة الحالية.
+                أثناء المباراة، لا يمكن تغيير اللاعبين أو ألوانهم أو صاحب الدور الأول. يمكنك تعديل بقية الإعدادات.
               </p>
             )}
           </div>
@@ -120,7 +120,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <input
                         type="text"
                         maxLength={18}
-                        disabled={slot.control === 'none'}
+                        disabled={isMatchActive || slot.control === 'none'}
                         value={slot.name}
                         onChange={(e) =>
                           setDraft({
@@ -147,6 +147,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           key={opt.id}
                           type="button"
                           onClick={() => updateSlotControl(color, opt.id)}
+                          disabled={isMatchActive}
                           className={`px-2 py-1 rounded-md text-[11px] font-bold cursor-pointer ${
                             slot.control === opt.id
                               ? 'bg-[#e7c073] text-[#241409]'
@@ -172,7 +173,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <button
                       key={color}
                       type="button"
-                      disabled={disabled}
+                      disabled={isMatchActive || disabled}
                       onClick={() => setDraft({ ...draft, firstColor: color })}
                       title={COLOR_LABELS_AR[color]}
                       style={{ backgroundColor: COLOR_PALETTE[color].primary }}
@@ -297,7 +298,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <button
             type="button"
             onClick={() => setConfirmReset(true)}
-            className="text-xs text-[#fdf5e6]/65 hover:text-[#e7c073] cursor-pointer"
+            disabled={isMatchActive}
+            className="text-xs text-[#fdf5e6]/65 hover:text-[#e7c073] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             استعادة الافتراضي
           </button>
@@ -311,7 +313,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onSave(draft)}
+              onClick={() =>
+                onSave(
+                  isMatchActive
+                    ? { ...draft, slots: settings.slots, firstColor: settings.firstColor }
+                    : draft
+                )
+              }
               className="px-5 py-2 rounded-lg text-xs font-bold sikla-gold-btn cursor-pointer"
             >
               حفظ
