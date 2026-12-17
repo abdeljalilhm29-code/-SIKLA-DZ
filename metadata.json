@@ -1,0 +1,6 @@
+{
+  "name": "SIKLA – سيكلا",
+  "description": "لعبة اللودو الكلاسيكية على طاولة خشبية فاخرة — تدحرج النرد عبر كامل الطاولة مع لعب محلي حتى 4 لاعبين أو ضد الكمبيوتر.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
