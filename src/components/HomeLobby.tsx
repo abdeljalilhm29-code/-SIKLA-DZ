@@ -49,8 +49,26 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
     let initialized = false;
     let eventHandles: Array<{ remove: () => Promise<void> }> = [];
 
+    const describeAdError = (error: unknown) => {
+      try {
+        if (error instanceof Error) return error.message || error.name;
+        if (typeof error === 'string') return error;
+        if (error && typeof error === 'object') {
+          const details = error as { message?: unknown; code?: unknown; error?: unknown };
+          const parts = [details.code, details.message, details.error]
+            .filter((value) => value !== undefined && value !== null)
+            .map((value) => String(value));
+          return parts.join(' · ') || JSON.stringify(error);
+        }
+        return String(error);
+      } catch {
+        return 'تعذر قراءة تفاصيل الخطأ';
+      }
+    };
+
     const startBannerAd = async () => {
       if (!active) return;
+      let stage = 'إعداد مستمع الإعلان';
       try {
         if (!initialized) {
           const [loadedHandle, failedHandle] = await Promise.all([
@@ -59,14 +77,19 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
             }),
             AdMob.addListener(BannerAdPluginEvents.FailedToLoad, (error) => {
               console.error('AdMob banner failed to load:', error);
-              if (active) setAdStatus('تعذر تحميل الإعلان. تحقق من الإنترنت وحاول مجدداً.');
+              if (active) {
+                const details = describeAdError(error).slice(0, 180);
+                setAdStatus(`فشل تحميل الإعلان: ${details || 'سبب غير محدد'}`);
+              }
             }),
           ]);
           eventHandles = [loadedHandle, failedHandle];
 
+          stage = 'فحص إعدادات الموافقة';
           const consentInfo = await AdMob.requestConsentInfo();
           let finalConsent = consentInfo;
           if (consentInfo.isConsentFormAvailable && consentInfo.status === AdmobConsentStatus.REQUIRED) {
+            stage = 'عرض نموذج الموافقة';
             finalConsent = await AdMob.showConsentForm();
           }
           if (!active) return;
@@ -74,10 +97,12 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
             setAdStatus('إعلان الاختبار متوقف حالياً بسبب إعدادات الموافقة.');
             return;
           }
+          stage = 'تهيئة خدمة AdMob';
           await AdMob.initialize();
           initialized = true;
         }
         if (!active) return;
+        stage = 'طلب عرض إعلان البانر التجريبي';
         await AdMob.showBanner({
           adId: 'ca-app-pub-3940256099942544/6300978111',
           adSize: BannerAdSize.ADAPTIVE_BANNER,
@@ -87,7 +112,10 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
         if (active) setAdStatus('تم طلب الإعلان التجريبي؛ ننتظر نتيجة التحميل...');
       } catch (error) {
         console.error('AdMob test banner could not be shown:', error);
-        if (active) setAdStatus('حدث خطأ أثناء تشغيل الإعلان التجريبي.');
+        if (active) {
+          const details = describeAdError(error).slice(0, 220);
+          setAdStatus(`فشل الإعلان في مرحلة: ${stage}. السبب: ${details || 'غير معروف'}`);
+        }
       }
     };
 
