@@ -50,11 +50,7 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
     let eventHandles: Array<{ remove: () => Promise<void> }> = [];
 
     const startBannerAd = async () => {
-      const network = await Network.getStatus();
-      if (!active || !network.connected) {
-        if (active) setAdStatus('لا يوجد اتصال بالإنترنت؛ الإعلان متوقف مؤقتاً.');
-        return;
-      }
+      if (!active) return;
       try {
         if (!initialized) {
           const [loadedHandle, failedHandle] = await Promise.all([
@@ -81,8 +77,7 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
           await AdMob.initialize();
           initialized = true;
         }
-        const currentNetwork = await Network.getStatus();
-        if (!active || !currentNetwork.connected) return;
+        if (!active) return;
         await AdMob.showBanner({
           adId: 'ca-app-pub-3940256099942544/6300978111',
           adSize: BannerAdSize.ADAPTIVE_BANNER,
@@ -408,7 +403,7 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
       )}
 
       <footer className="text-[11px] font-bold text-[#4A2E16]/75">
-        SIKLA · سيكلا بدون إنترنت
+        SIKLA · العب بالإنترنت أو بدونه
       </footer>
     </div>
   );
