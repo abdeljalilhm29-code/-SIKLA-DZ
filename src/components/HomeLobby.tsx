@@ -104,7 +104,7 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
         if (!active) return;
         stage = 'طلب عرض إعلان البانر التجريبي';
         await AdMob.showBanner({
-          adId: 'ca-app-pub-3940256099942544/6300978111',
+          adId: 'ca-app-pub-5802719363436294/1625051081',
           adSize: BannerAdSize.ADAPTIVE_BANNER,
           position: BannerAdPosition.BOTTOM_CENTER,
           margin: 48,
