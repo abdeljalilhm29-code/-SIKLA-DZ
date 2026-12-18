@@ -64,7 +64,7 @@ jobs:
               content = strings.read_text()
           else:
               content = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
-          app_id = '<string name="admob_app_id">ca-app-pub-5802719363436294~1831974186</string>'
+          app_id = '<string name="admob_app_id">ca-app-pub-5802719363436294~5618944445</string>'
           if 'name="admob_app_id"' not in content:
               content = content.replace("</resources>", f"    {app_id}\n</resources>")
           strings.write_text(content)
