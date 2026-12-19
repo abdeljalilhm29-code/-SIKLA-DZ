@@ -1,0 +1,68 @@
+name: Create encrypted SIKLA upload key
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  create-key:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check encryption secret
+        env:
+          SIKLA_KEY_ENCRYPTION_PASSWORD: ${{ secrets.SIKLA_KEY_ENCRYPTION_PASSWORD }}
+        run: |
+          set +x
+          if [ -z "$SIKLA_KEY_ENCRYPTION_PASSWORD" ]; then
+            echo "::error::Missing SIKLA_KEY_ENCRYPTION_PASSWORD repository secret."
+            exit 1
+          fi
+          if [ "${#SIKLA_KEY_ENCRYPTION_PASSWORD}" -lt 20 ]; then
+            echo "::error::Encryption password must be at least 20 characters."
+            exit 1
+          fi
+
+      - name: Generate PKCS12 upload keystore and encrypt it
+        env:
+          SIKLA_KEY_ENCRYPTION_PASSWORD: ${{ secrets.SIKLA_KEY_ENCRYPTION_PASSWORD }}
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          KEYSTORE="$RUNNER_TEMP/sikla-upload-key.p12"
+          ENCRYPTED="$RUNNER_TEMP/SIKLA-upload-key.p12.enc"
+
+          keytool -genkeypair \
+            -alias sikla-upload \
+            -keyalg RSA \
+            -keysize 3072 \
+            -validity 10000 \
+            -storetype PKCS12 \
+            -keystore "$KEYSTORE" \
+            -storepass "$SIKLA_KEY_ENCRYPTION_PASSWORD" \
+            -keypass "$SIKLA_KEY_ENCRYPTION_PASSWORD" \
+            -dname "CN=SIKLA Upload Key, OU=Android, O=SIKLA, L=Bechar, ST=Bechar, C=DZ"
+
+          openssl enc -aes-256-cbc -pbkdf2 -salt \
+            -in "$KEYSTORE" \
+            -out "$ENCRYPTED" \
+            -pass env:SIKLA_KEY_ENCRYPTION_PASSWORD
+
+          test -s "$ENCRYPTED"
+          rm -f "$KEYSTORE"
+
+      - name: Upload encrypted key artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SIKLA-Encrypted-Upload-Key
+          path: ${{ runner.temp }}/SIKLA-upload-key.p12.enc
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Remove temporary key files
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/sikla-upload-key.p12" "$RUNNER_TEMP/SIKLA-upload-key.p12.enc"
