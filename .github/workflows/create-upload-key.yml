@@ -20,6 +20,10 @@ jobs:
             echo "::error::Missing SIKLA_KEY_ENCRYPTION_PASSWORD repository secret."
             exit 1
           fi
+          if [ "${#SIKLA_KEY_ENCRYPTION_PASSWORD}" -lt 20 ]; then
+            echo "::error::Encryption password must be at least 20 characters."
+            exit 1
+          fi
 
       - name: Generate PKCS12 upload keystore and encrypt it
         env:
