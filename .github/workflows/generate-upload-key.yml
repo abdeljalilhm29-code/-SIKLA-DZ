@@ -1,0 +1,71 @@
+name: Generate Encrypted SIKLA Upload Key
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate-upload-key:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Validate encryption secret
+        env:
+          KEY_ENCRYPTION_PASSWORD: ${{ secrets.SIKLA_KEY_ENCRYPTION_PASSWORD }}
+        run: |
+          set +x
+          if [ -z "$KEY_ENCRYPTION_PASSWORD" ]; then
+            echo "::error::Add the SIKLA_KEY_ENCRYPTION_PASSWORD repository secret before running this workflow."
+            exit 1
+          fi
+          if [ "${#KEY_ENCRYPTION_PASSWORD}" -lt 20 ]; then
+            echo "::error::The encryption password must be at least 20 characters."
+            exit 1
+          fi
+          echo "::add-mask::$KEY_ENCRYPTION_PASSWORD"
+
+      - name: Generate and encrypt upload keystore
+        env:
+          KEY_ENCRYPTION_PASSWORD: ${{ secrets.SIKLA_KEY_ENCRYPTION_PASSWORD }}
+        run: |
+          set +x
+          umask 077
+          keytool -genkeypair -v \
+            -keystore upload-key.jks \
+            -storetype JKS \
+            -storepass "$KEY_ENCRYPTION_PASSWORD" \
+            -keypass "$KEY_ENCRYPTION_PASSWORD" \
+            -alias sikla-upload \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=SIKLA, OU=Mobile, O=SIKLA, L=Bechar, ST=Bechar, C=DZ"
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
+            -in upload-key.jks \
+            -out SIKLA-upload-key.jks.enc \
+            -pass env:KEY_ENCRYPTION_PASSWORD
+          sha256sum SIKLA-upload-key.jks.enc > SIKLA-upload-key.sha256
+          printf '%s\n' \
+            'Alias: sikla-upload' \
+            'Keystore type: JKS' \
+            'Encryption: AES-256-CBC with PBKDF2' \
+            'Keep the decryption password private and safe.' \
+            > SIKLA-upload-key-INFO.txt
+          rm -f upload-key.jks
+
+      - name: Upload encrypted keystore
+        uses: actions/upload-artifact@v4
+        with:
+          name: SIKLA-Encrypted-Upload-Key
+          path: |
+            SIKLA-upload-key.jks.enc
+            SIKLA-upload-key.sha256
+            SIKLA-upload-key-INFO.txt
+          retention-days: 3
+          if-no-files-found: error
