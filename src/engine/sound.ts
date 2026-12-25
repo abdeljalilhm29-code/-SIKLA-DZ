@@ -3,6 +3,17 @@ class SoundEngine {
   private enabled = true;
   private diceRollAudio: HTMLAudioElement | null = null;
 
+  constructor() {
+    // Fetch and decode the supplied recording before the first roll so playback
+    // can start immediately alongside the 3D animation.
+    if (typeof window !== 'undefined') {
+      this.diceRollAudio = new Audio('/sounds/Dice_Roll_Sound_Effect_~_Rolling_dice_sound(48k).mp3');
+      this.diceRollAudio.preload = 'auto';
+      this.diceRollAudio.volume = 0.95;
+      this.diceRollAudio.load();
+    }
+  }
+
   setEnabled(enabled: boolean) {
     this.enabled = enabled;
     if (!enabled && this.diceRollAudio) {
@@ -65,6 +76,7 @@ class SoundEngine {
       this.diceRollAudio = new Audio('/sounds/Dice_Roll_Sound_Effect_~_Rolling_dice_sound(48k).mp3');
       this.diceRollAudio.preload = 'auto';
       this.diceRollAudio.volume = 0.95;
+      this.diceRollAudio.load();
     }
     this.diceRollAudio.pause();
     this.diceRollAudio.currentTime = 0;
