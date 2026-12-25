@@ -62,7 +62,7 @@ class SoundEngine {
   playDiceRoll() {
     if (!this.enabled || typeof window === 'undefined') return;
     if (!this.diceRollAudio) {
-      this.diceRollAudio = new Audio('/sounds/dice-roll.mp3');
+      this.diceRollAudio = new Audio('/sounds/Dice_Roll_Sound_Effect_~_Rolling_dice_sound(48k).mp3');
       this.diceRollAudio.preload = 'auto';
       this.diceRollAudio.volume = 0.95;
     }
