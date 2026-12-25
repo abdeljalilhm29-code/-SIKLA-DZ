@@ -9,10 +9,10 @@ class SoundEngine {
   private getContext(): AudioContext | null {
     if (!this.enabled || typeof window === 'undefined') return null;
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        this.ctx = new AudioCtx();
-      }
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) this.ctx = new AudioCtx();
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -36,12 +36,10 @@ class SoundEngine {
     const gain = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, start);
-    if (endFreq) {
-      osc.frequency.exponentialRampToValueAtTime(endFreq, start + duration);
-    }
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, start + duration);
 
     gain.gain.setValueAtTime(0.001, start);
-    gain.gain.linearRampToValueAtTime(gainPeak, start + 0.012);
+    gain.gain.linearRampToValueAtTime(gainPeak, start + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
 
     osc.connect(gain);
@@ -50,22 +48,77 @@ class SoundEngine {
     osc.stop(start + duration + 0.02);
   }
 
+  /** Short filtered surface noise gives the die a dry wooden-table texture. */
+  private surfaceNoise(
+    duration: number,
+    peak: number,
+    delay = 0,
+    lowPassHz = 2600,
+    highPassHz = 180
+  ) {
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const frameCount = Math.max(1, Math.floor(ctx.sampleRate * duration));
+    const buffer = ctx.createBuffer(1, frameCount, ctx.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < frameCount; i++) {
+      const fade = Math.pow(1 - i / frameCount, 1.35);
+      samples[i] = (Math.random() * 2 - 1) * fade;
+    }
+
+    const source = ctx.createBufferSource();
+    const highPass = ctx.createBiquadFilter();
+    const lowPass = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    const start = ctx.currentTime + delay;
+
+    source.buffer = buffer;
+    highPass.type = 'highpass';
+    highPass.frequency.setValueAtTime(highPassHz, start);
+    lowPass.type = 'lowpass';
+    lowPass.frequency.setValueAtTime(lowPassHz, start);
+
+    gain.gain.setValueAtTime(0.001, start);
+    gain.gain.linearRampToValueAtTime(peak, start + Math.min(0.009, duration * 0.2));
+    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+
+    source.connect(highPass);
+    highPass.connect(lowPass);
+    lowPass.connect(gain);
+    gain.connect(ctx.destination);
+    source.start(start);
+    source.stop(start + duration + 0.015);
+  }
+
+  /** A compact hollow knock plus a crisp contact tick, like a die on wood. */
+  private woodKnock(intensity = 1, delay = 0) {
+    this.surfaceNoise(0.045, 0.052 * intensity, delay, 4200, 520);
+    this.tone(158, 0.105, 'sine', 0.105 * intensity, delay, 88);
+    this.tone(510, 0.026, 'triangle', 0.035 * intensity, delay, 275);
+  }
+
   playClick() {
     this.tone(540, 0.055, 'sine', 0.08);
   }
 
+  /** A short rolling scrape with irregular wooden clacks at the start. */
   playDiceRoll() {
-    this.tone(220, 0.04, 'triangle', 0.09, 0, 170);
-    this.tone(310, 0.04, 'triangle', 0.1, 0.055, 240);
+    this.surfaceNoise(0.48, 0.043, 0, 2300, 230);
+    this.woodKnock(0.88, 0.015);
+    this.woodKnock(0.68, 0.14);
+    this.woodKnock(0.54, 0.30);
+    this.woodKnock(0.38, 0.43);
   }
 
   playDiceBounce() {
-    this.tone(200, 0.04, 'triangle', 0.08, 0, 130);
+    this.woodKnock(0.62);
   }
 
   playDiceSettle() {
-    this.tone(175, 0.07, 'sine', 0.13, 0, 110);
-    this.tone(420, 0.05, 'triangle', 0.06, 0.02, 520);
+    this.woodKnock(0.76, 0);
+    this.woodKnock(0.34, 0.045);
+    this.surfaceNoise(0.075, 0.018, 0.012, 1800, 300);
   }
 
   playStepHop() {
@@ -90,8 +143,8 @@ class SoundEngine {
 
   playVictory() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((n, idx) => {
-      this.tone(n, 0.22, 'triangle', 0.14, idx * 0.11);
+    notes.forEach((note, index) => {
+      this.tone(note, 0.22, 'triangle', 0.14, index * 0.11);
     });
   }
 }
