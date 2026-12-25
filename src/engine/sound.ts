@@ -2,28 +2,59 @@ class SoundEngine {
   private ctx: AudioContext | null = null;
   private enabled = true;
   private diceRollAudio: HTMLAudioElement | null = null;
+  private diceRollBuffer: AudioBuffer | null = null;
+  private diceRollLoading: Promise<void> | null = null;
+
+  private readonly diceRollUrl = '/sounds/Dice_Roll_Sound_Effect_~_Rolling_dice_sound(48k).mp3';
 
   constructor() {
-    // Fetch and decode the supplied recording before the first roll so playback
-    // can start immediately alongside the 3D animation.
     if (typeof window !== 'undefined') {
-      this.diceRollAudio = new Audio('/sounds/Dice_Roll_Sound_Effect_~_Rolling_dice_sound(48k).mp3');
+      // Keep an HTMLAudio fallback while decoding the recording for Web Audio.
+      this.diceRollAudio = new Audio(this.diceRollUrl);
       this.diceRollAudio.preload = 'auto';
       this.diceRollAudio.volume = 0.95;
       this.diceRollAudio.load();
+      this.preloadDiceRoll();
     }
+  }
+
+  private preloadDiceRoll() {
+    if (this.diceRollLoading || this.diceRollBuffer || typeof window === 'undefined') return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    this.diceRollLoading = fetch(this.diceRollUrl)
+      .then((response) => {
+        if (!response.ok) throw new Error('Unable to load dice recording');
+        return response.arrayBuffer();
+      })
+      .then((data) => ctx.decodeAudioData(data))
+      .then((buffer) => {
+        this.diceRollBuffer = buffer;
+      })
+      .catch(() => {
+        // The preloaded HTMLAudio element remains available as a fallback.
+      })
+      .finally(() => {
+        this.diceRollLoading = null;
+      });
   }
 
   setEnabled(enabled: boolean) {
     this.enabled = enabled;
-    if (!enabled && this.diceRollAudio) {
-      this.diceRollAudio.pause();
-      this.diceRollAudio.currentTime = 0;
+    if (!enabled) {
+      if (this.diceRollAudio) {
+        this.diceRollAudio.pause();
+        this.diceRollAudio.currentTime = 0;
+      }
+      if (this.ctx?.state === 'running') {
+        void this.ctx.suspend().catch(() => {});
+      }
     }
   }
 
   private getContext(): AudioContext | null {
-    if (!this.enabled || typeof window === 'undefined') return null;
+    if (typeof window === 'undefined') return null;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
@@ -31,7 +62,7 @@ class SoundEngine {
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
+      void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
   }
@@ -44,6 +75,7 @@ class SoundEngine {
     delay = 0,
     endFreq?: number
   ) {
+    if (!this.enabled) return;
     const ctx = this.getContext();
     if (!ctx) return;
 
@@ -72,8 +104,23 @@ class SoundEngine {
 
   playDiceRoll() {
     if (!this.enabled || typeof window === 'undefined') return;
+
+    const ctx = this.getContext();
+    if (ctx && this.diceRollBuffer) {
+      // A decoded AudioBuffer starts immediately and avoids MP3 element startup latency.
+      const source = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      source.buffer = this.diceRollBuffer;
+      gain.gain.value = 0.95;
+      source.connect(gain);
+      gain.connect(ctx.destination);
+      source.start(0);
+      return;
+    }
+
+    // Fallback for devices where Web Audio decoding is unavailable or not ready yet.
     if (!this.diceRollAudio) {
-      this.diceRollAudio = new Audio('/sounds/Dice_Roll_Sound_Effect_~_Rolling_dice_sound(48k).mp3');
+      this.diceRollAudio = new Audio(this.diceRollUrl);
       this.diceRollAudio.preload = 'auto';
       this.diceRollAudio.volume = 0.95;
       this.diceRollAudio.load();
@@ -81,10 +128,11 @@ class SoundEngine {
     this.diceRollAudio.pause();
     this.diceRollAudio.currentTime = 0;
     void this.diceRollAudio.play().catch(() => {});
+    this.preloadDiceRoll();
   }
 
   // The supplied recording includes the complete roll and settling sequence.
-  // Keep the hooks for the original 3D animation without layering synthetic dice sounds.
+  // Do not layer synthetic impacts over the original recording.
   playDiceBounce() {}
 
   playDiceSettle() {}
