@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.sikla.dz',
+  appId: 'com.abdeljalilhm29.sikla',
   appName: 'SIKLA',
   webDir: 'dist',
 };
